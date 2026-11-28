@@ -85,7 +85,36 @@ export async function sweepStale() {
     del(T.members, [Query.lessThan('seenAt', isoAgo(300))]),
     del(T.signals, [Query.lessThan('$createdAt', isoAgo(120))]),
     del(T.rooms, [Query.lessThan('activeAt', isoAgo(60 * 60 * 24 * 7))]),
+    del(T.messages, [Query.lessThan('$createdAt', isoAgo(60 * 60 * 24 * 3))]),
   ]);
+}
+
+// ---------- チャット・進捗報告 ----------
+// 部屋の最近のメッセージ（古い順で返す）
+export async function listMessages(roomId, limit = 60) {
+  const res = await db.listRows({
+    databaseId: DB, tableId: T.messages,
+    queries: [Query.equal('roomId', roomId), Query.orderDesc('$createdAt'), Query.limit(limit)],
+  });
+  return res.rows.reverse();
+}
+
+export async function postMessage({ roomId, peerId, name, text, kind = 'chat' }) {
+  return db.createRow({
+    databaseId: DB, tableId: T.messages, rowId: ID.unique(),
+    data: { roomId, peerId, name, text: text.slice(0, 300), kind },
+  });
+}
+
+export function onMessages(roomId, handler) {
+  return realtime.subscribe(
+    `tablesdb.${DB}.tables.${T.messages}.rows`,
+    (ev) => {
+      if (!ev.events.some((e) => e.endsWith('.create'))) return;
+      if (ev.payload.roomId === roomId) handler(ev.payload);
+    },
+    [Query.equal('roomId', [roomId])],
+  );
 }
 
 // ---------- シグナリング ----------

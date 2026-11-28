@@ -24,6 +24,7 @@ let user = null;
 let room = null; // いま入っている部屋
 let mesh = null;
 let signalSub = null;
+let messageSub = null;
 let localVideo = null; // MediaStreamTrack
 let localAudio = null;
 const infos = new Map(); // peerId -> { name, goal, cam, mic, status, joinedAt }
@@ -208,6 +209,14 @@ async function enterRoom(roomId) {
       try { await mesh.handle(from, payload); } catch (e) { console.error('signal', e); }
     });
 
+    // チャット履歴を読み込んでから新着を購読（取りこぼし分は id で重複を防ぐ）
+    messageSub = await api.onMessages(roomId, (m) => renderMessage(m));
+    try {
+      const history = await api.listMessages(roomId);
+      for (const m of history) renderMessage(m, true);
+      if (history.length) addSys('ここまでが過去のメッセージ');
+    } catch (e) { console.warn('history', e); }
+
     await api.upsertMember(myId, { roomId, name: me.name, goal: me.goal });
     api.touchRoom(roomId);
     for (const m of members) knowMember(m);
@@ -216,6 +225,7 @@ async function enterRoom(roomId) {
     timers.push(setInterval(tick, 1000));
     timers.push(setInterval(() => room && api.touchRoom(room.$id), 60_000));
     addSys('入室しました');
+    renderEveryone();
   } catch (e) {
     console.error(e);
     toast('部屋に入れませんでした');
@@ -247,7 +257,11 @@ async function heartbeat() {
 }
 
 function myInfo() {
-  return { name: me.name, goal: me.goal, cam: me.cam, mic: me.mic, status: me.status, joinedAt: me.joinedAt };
+  const tasks = getTasks();
+  return {
+    name: me.name, goal: me.goal, cam: me.cam, mic: me.mic, status: me.status, joinedAt: me.joinedAt,
+    done: tasks.filter((t) => t.done).length, total: tasks.length,
+  };
 }
 
 function onPeerMessage(id, msg) {
@@ -261,8 +275,7 @@ function onPeerMessage(id, msg) {
     }
     infos.set(id, next);
     updateTile(id);
-  } else if (msg.t === 'chat') {
-    addChat(infos.get(id)?.name || '?', String(msg.text).slice(0, 120));
+    renderEveryone();
   } else if (msg.t === 'bye') {
     mesh.drop(id);
   }
@@ -272,6 +285,7 @@ function pick(m) {
     name: String(m.name || '').slice(0, 24), goal: String(m.goal || '').slice(0, 60),
     cam: !!m.cam, mic: !!m.mic, status: m.status === 'rest' ? 'rest' : 'focus',
     joinedAt: Number(m.joinedAt) || Date.now(),
+    done: Math.max(0, Math.min(99, Number(m.done) || 0)), total: Math.max(0, Math.min(99, Number(m.total) || 0)),
   };
 }
 
@@ -292,6 +306,10 @@ async function leaveRoom(silent = false) {
   mesh = null;
   try { await signalSub?.unsubscribe(); } catch { /* 無視 */ }
   signalSub = null;
+  try { await messageSub?.unsubscribe(); } catch { /* 無視 */ }
+  messageSub = null;
+  seenMsg.clear();
+  unread = 0; renderUnread();
   timers.splice(0).forEach(clearInterval);
   stopCam(); stopMic();
   room = null;
@@ -349,7 +367,8 @@ function ensureTile(id) {
   const av = el('div', 'avatar'); av.append(el('span'));
   const info = el('div', 'info');
   const left = el('div');
-  left.append(el('div', 'name'), el('div', 'goal'));
+  const tp = el('div', 'tprog'); tp.append(el('span'));
+  left.append(el('div', 'name'), el('div', 'goal'), tp);
   const right = el('div');
   right.append(el('div', 'badge'), el('div', 'elapsed'));
   info.append(left, right);
@@ -376,6 +395,11 @@ function updateTile(id) {
   t.classList.toggle('cam-on', !!i.cam);
   t.querySelector('.mic-off').hidden = !!i.mic;
   t.querySelector('.elapsed').textContent = fmtMin((Date.now() - i.joinedAt) / 1000);
+  // タスクがあれば進捗バーと「2/5」を出す
+  const tp = t.querySelector('.tprog');
+  tp.hidden = !i.total;
+  tp.firstChild.style.width = i.total ? `${(i.done / i.total) * 100}%` : '0';
+  t.querySelector('.goal').textContent = (i.total ? `${i.done}/${i.total}　` : '') + (i.goal || '');
 }
 
 // ---------------- カメラ・マイク ----------------
@@ -627,33 +651,177 @@ function tick() {
     renderStats();
   }
   for (const id of tiles.keys()) updateTile(id);
+  if (Date.now() % 5000 < 1000) renderEveryone();
 }
 function renderStats() {
   $('sessionTotal').textContent = fmtMin(sessionSec);
   renderToday();
 }
 
-// ---------------- チャット ----------------
-function addChat(name, text) {
-  const li = el('li');
-  li.append(el('b', null, name), document.createTextNode(text));
+// ---------------- チャット（Appwrite に保存、あとから来た人にも見える） ----------------
+const seenMsg = new Set();
+let unread = 0;
+
+function hhmm(iso) {
+  const d = new Date(iso);
+  return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+}
+
+function renderMessage(m, fromHistory = false) {
+  if (seenMsg.has(m.$id)) return;
+  seenMsg.add(m.$id);
+  const mine = m.peerId === myId;
+  const li = el('li', `msg${mine ? ' mine' : ''}${m.kind === 'progress' ? ' progress' : ''}`);
+  const meta = el('div', 'meta');
+  meta.append(el('b', null, mine ? '自分' : m.name), el('span', null, hhmm(m.$createdAt)));
+  const bubble = el('div', 'bubble');
+  if (m.kind === 'progress') {
+    bubble.innerHTML = '<svg class="ic"><use href="#i-check"/></svg>';
+    bubble.append(el('span', null, m.text));
+  } else {
+    bubble.textContent = m.text;
+  }
+  li.append(meta, bubble);
   appendLog(li);
+  if (!fromHistory && !mine && $('paneChat').hidden) { unread++; renderUnread(); }
 }
 function addSys(text) { appendLog(el('li', 'sys', text)); }
 function appendLog(li) {
   const log = $('chatLog');
+  const nearBottom = log.scrollHeight - log.scrollTop - log.clientHeight < 60;
   log.append(li);
-  while (log.children.length > 100) log.firstChild.remove();
-  log.scrollTop = log.scrollHeight;
+  while (log.children.length > 150) log.firstChild.remove();
+  if (nearBottom || li.classList.contains('mine')) log.scrollTop = log.scrollHeight;
 }
+function renderUnread() {
+  $('unread').hidden = !unread;
+  $('unread').textContent = unread > 9 ? '9+' : String(unread);
+}
+
+async function send(text, kind = 'chat') {
+  if (!room || !text) return;
+  try {
+    const m = await api.postMessage({ roomId: room.$id, peerId: myId, name: me.name, text, kind });
+    renderMessage(m);
+  } catch (e) {
+    console.warn(e);
+    toast('送信できませんでした');
+  }
+}
+
 $('chatForm').addEventListener('submit', (e) => {
   e.preventDefault();
   const text = $('chatInput').value.trim();
-  if (!text) return;
-  mesh?.broadcast({ t: 'chat', text });
-  addChat(me.name, text);
   $('chatInput').value = '';
+  send(text);
 });
+
+// タブ切り替え
+function showTab(which) {
+  const chat = which === 'chat';
+  $('tabChat').setAttribute('aria-selected', chat);
+  $('tabProg').setAttribute('aria-selected', !chat);
+  $('paneChat').hidden = !chat;
+  $('paneProg').hidden = chat;
+  if (chat) {
+    unread = 0; renderUnread();
+    $('chatLog').scrollTop = $('chatLog').scrollHeight;
+  } else {
+    renderTasks(); renderEveryone();
+  }
+}
+$('tabChat').onclick = () => showTab('chat');
+$('tabProg').onclick = () => showTab('prog');
+
+// ---------------- 進捗（今日のタスク） ----------------
+const tasksKey = () => 'tasks.' + todayKey().slice(6);
+function getTasks() { return store.get(tasksKey(), []); }
+function setTasks(list) {
+  store.set(tasksKey(), list);
+  renderTasks();
+  broadcastState();
+  renderEveryone();
+}
+
+function renderTasks() {
+  const list = getTasks();
+  const done = list.filter((t) => t.done).length;
+  $('myProgText').textContent = `${done} / ${list.length}`;
+  $('myProgBar').style.width = list.length ? `${(done / list.length) * 100}%` : '0';
+  const ul = $('taskList');
+  ul.replaceChildren();
+  if (!list.length) { ul.append(el('li', 'task-empty', '今日やることを分けて書くと、進み具合がみんなに見えます。')); return; }
+  for (const t of list) {
+    const li = el('li', 'task' + (t.done ? ' done' : ''));
+    const chk = el('button', 'chk');
+    chk.setAttribute('aria-label', t.done ? '未完了に戻す' : '完了にする');
+    chk.innerHTML = '<svg class="ic"><use href="#i-check"/></svg>';
+    chk.onclick = () => toggleTask(t.id);
+    const del = el('button', 'del');
+    del.setAttribute('aria-label', '削除');
+    del.innerHTML = '<svg class="ic"><use href="#i-x"/></svg>';
+    del.onclick = () => setTasks(getTasks().filter((x) => x.id !== t.id));
+    li.append(chk, el('span', 'txt', t.text), del);
+    ul.append(li);
+  }
+}
+
+function toggleTask(id) {
+  const list = getTasks();
+  const t = list.find((x) => x.id === id);
+  if (!t) return;
+  t.done = !t.done;
+  setTasks(list);
+  // 終えたらチャットにも流す
+  if (t.done) {
+    const done = list.filter((x) => x.done).length;
+    send(`「${t.text}」を終えました（${done}/${list.length}）`, 'progress');
+    if (done === list.length) toast('今日のタスクをぜんぶ終えました。おつかれさま！');
+  }
+}
+
+$('taskForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('taskInput').value.trim();
+  if (!text) return;
+  const list = getTasks();
+  if (list.length >= 30) { toast('タスクは30個までです'); return; }
+  list.push({ id: Date.now().toString(36), text, done: false });
+  $('taskInput').value = '';
+  setTasks(list);
+});
+
+$('reportForm').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const text = $('reportInput').value.trim();
+  if (!text) return;
+  $('reportInput').value = '';
+  const list = getTasks();
+  const head = list.length ? `【${list.filter((t) => t.done).length}/${list.length}】` : '';
+  send(head + text, 'progress');
+  showTab('chat');
+});
+
+// みんなの進み具合
+function renderEveryone() {
+  if (!room || $('paneProg').hidden) return;
+  const ul = $('everyone');
+  ul.replaceChildren();
+  const people = [[myId, myInfo()], ...[...infos.entries()].filter(([id]) => tiles.has(id))];
+  for (const [id, i] of people) {
+    const li = el('li', i.status === 'rest' ? 'resting' : '');
+    const nm = el('span', 'who-name');
+    nm.append(el('i'), document.createTextNode(id === myId ? `${i.name}（自分）` : i.name));
+    const num = el('span', 'who-num', `${i.total ? `${i.done}/${i.total}・` : ''}${fmtMin((Date.now() - i.joinedAt) / 1000)}`);
+    li.append(nm, num);
+    if (i.goal) li.append(el('span', 'who-goal', i.goal));
+    const bar = el('div', 'bar'); const s = el('span');
+    s.style.width = i.total ? `${(i.done / i.total) * 100}%` : '0';
+    bar.append(s);
+    li.append(bar);
+    ul.append(li);
+  }
+}
 
 // ---------------- 起動 ----------------
 async function boot() {

@@ -23,6 +23,8 @@
     <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
   </svg>
 
   <div class="glow" aria-hidden="true"></div>
@@ -145,13 +147,41 @@
           <div><span class="kicker">Today</span><strong id="todayTotal2">0分</strong></div>
         </section>
 
-        <section class="panel chat">
-          <p class="kicker">Messages</p>
-          <ol id="chatLog" class="chat-log"></ol>
-          <form id="chatForm" class="chat-form">
-            <input id="chatInput" maxlength="120" placeholder="がんばろう、など" autocomplete="off">
-            <button class="send" aria-label="送る"><svg class="ic"><use href="#i-send"/></svg></button>
-          </form>
+        <section class="panel talk">
+          <div class="tabs" role="tablist">
+            <button class="tab" role="tab" id="tabChat" aria-selected="true" aria-controls="paneChat">チャット<span id="unread" class="unread" hidden></span></button>
+            <button class="tab" role="tab" id="tabProg" aria-selected="false" aria-controls="paneProg">進捗</button>
+          </div>
+
+          <!-- チャット（部屋の履歴が残る） -->
+          <div id="paneChat" class="pane" role="tabpanel">
+            <ol id="chatLog" class="chat-log"></ol>
+            <form id="chatForm" class="chat-form">
+              <input id="chatInput" maxlength="300" placeholder="メッセージを送る" autocomplete="off">
+              <button class="send" aria-label="送る"><svg class="ic"><use href="#i-send"/></svg></button>
+            </form>
+          </div>
+
+          <!-- 進捗：自分のタスクとみんなの進み具合 -->
+          <div id="paneProg" class="pane" role="tabpanel" hidden>
+            <div class="prog-head">
+              <p class="kicker">My Tasks</p>
+              <span id="myProgText" class="prog-num">0 / 0</span>
+            </div>
+            <div class="bar"><span id="myProgBar"></span></div>
+            <ul id="taskList" class="task-list"></ul>
+            <form id="taskForm" class="task-form">
+              <input id="taskInput" maxlength="60" placeholder="タスクを追加（例：長文読解 2題）" autocomplete="off">
+              <button class="add" aria-label="追加"><svg class="ic"><use href="#i-plus"/></svg></button>
+            </form>
+            <form id="reportForm" class="report-form">
+              <input id="reportInput" maxlength="120" placeholder="ひとこと進捗（例：いま問題集の半分）" autocomplete="off">
+              <button class="btn">報告</button>
+            </form>
+
+            <p class="kicker everyone-title">Everyone</p>
+            <ul id="everyone" class="everyone"></ul>
+          </div>
         </section>
       </aside>
     </div>

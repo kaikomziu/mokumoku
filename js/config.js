@@ -3,7 +3,7 @@ export const APPWRITE = {
   endpoint: 'https://sgp.cloud.appwrite.io/v1',
   projectId: '6b01a1c500206040e819',
   databaseId: 'mokumoku',
-  tables: { rooms: 'rooms', members: 'members', signals: 'signals' },
+  tables: { rooms: 'rooms', members: 'members', signals: 'signals', messages: 'messages' },
 };
 
 // 在室判定：この秒数以内にハートビートがあれば「いる」とみなす
@@ -16,4 +16,4 @@ export const ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-export const APP_VERSION = '0.3.0';
+export const APP_VERSION = '0.4.0';

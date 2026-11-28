@@ -1,0 +1,11 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "mokumoku",
+      "runtimeExecutable": "python",
+      "runtimeArgs": ["-m", "http.server", "5174", "--directory", "C:\\Users\\4yoma\\Desktop\\Claude\\mokumoku"],
+      "port": 5174
+    }
+  ]
+}

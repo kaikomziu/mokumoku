@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>もくもく自習室</title>
+  <meta name="description" content="ブラウザだけで入れるオンライン自習室。カメラはオフでも OK、しゃべらず黙々と。">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="top">
+    <a class="brand" href="#">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-name">もくもく自習室</span>
+    </a>
+    <div class="top-meta">
+      <span id="onlineCount">接続中…</span>
+    </div>
+  </header>
+
+  <!-- ロビー -->
+  <main id="lobby" class="view">
+    <section class="hero">
+      <h1>だれかがいるから、<br>集中できる。</h1>
+      <p>しゃべらず、黙々と。カメラはオフのままでも入れます。</p>
+    </section>
+
+    <section class="profile card">
+      <label class="field">
+        <span>なまえ</span>
+        <input id="myName" maxlength="24" placeholder="例：ねこ">
+      </label>
+      <label class="field">
+        <span>今日やること</span>
+        <input id="myGoal" maxlength="60" placeholder="例：英単語100個">
+      </label>
+      <div class="today">今日の勉強 <strong id="todayTotal">0分</strong></div>
+    </section>
+
+    <section class="rooms-head">
+      <h2>部屋</h2>
+      <button id="openCreate" class="btn">部屋をつくる</button>
+    </section>
+
+    <form id="createForm" class="card create" hidden>
+      <label class="field">
+        <span>部屋の名前</span>
+        <input name="name" maxlength="40" required placeholder="例：朝活もくもく">
+      </label>
+      <label class="field">
+        <span>ひとこと</span>
+        <input name="topic" maxlength="80" placeholder="例：資格勉強の人どうぞ">
+      </label>
+      <label class="field small">
+        <span>定員</span>
+        <select name="max">
+          <option>2</option><option>4</option><option>6</option><option selected>8</option>
+        </select>
+      </label>
+      <div class="row-end">
+        <button type="button" id="cancelCreate" class="btn ghost">やめる</button>
+        <button class="btn primary">つくって入る</button>
+      </div>
+    </form>
+
+    <div id="roomList" class="room-list" aria-live="polite"></div>
+    <p id="lobbyError" class="error" hidden></p>
+  </main>
+
+  <!-- 自習室の中 -->
+  <main id="room" class="view" hidden>
+    <div class="room-bar">
+      <div>
+        <h2 id="roomName"></h2>
+        <p id="roomTopic" class="muted"></p>
+      </div>
+      <div class="room-bar-right">
+        <span id="roomCount" class="pill"></span>
+        <button id="copyLink" class="btn ghost">リンクをコピー</button>
+        <button id="leave" class="btn">退室</button>
+      </div>
+    </div>
+
+    <div class="room-body">
+      <div id="tiles" class="tiles"></div>
+
+      <aside class="side">
+        <section class="card timer">
+          <div class="timer-mode" id="timerMode">ポモドーロ</div>
+          <div class="timer-clock" id="timerClock">25:00</div>
+          <div class="timer-btns">
+            <button id="timerStart" class="btn primary">はじめる</button>
+            <button id="timerReset" class="btn ghost">リセット</button>
+          </div>
+          <div class="muted small-text">集中25分・休憩5分。休憩中は部屋のみんなにも表示されます。</div>
+        </section>
+
+        <section class="card stats">
+          <div><span class="muted">この部屋で</span> <strong id="sessionTotal">0分</strong></div>
+          <div><span class="muted">今日の合計</span> <strong id="todayTotal2">0分</strong></div>
+        </section>
+
+        <section class="card chat">
+          <div class="chat-title">ひとこと</div>
+          <ol id="chatLog" class="chat-log"></ol>
+          <form id="chatForm" class="chat-form">
+            <input id="chatInput" maxlength="120" placeholder="がんばろう、など" autocomplete="off">
+            <button class="btn">送る</button>
+          </form>
+        </section>
+      </aside>
+    </div>
+
+    <div class="controls">
+      <button id="camBtn" class="ctl" aria-pressed="false"><span class="dot"></span>カメラ</button>
+      <button id="micBtn" class="ctl" aria-pressed="false"><span class="dot"></span>マイク</button>
+      <button id="goalBtn" class="ctl">目標を変える</button>
+    </div>
+  </main>
+
+  <div id="toast" class="toast" hidden></div>
+
+  <footer class="foot">v<span id="ver"></span> · 映像と音声はブラウザ同士で直接やりとりします（サーバーには送られません）</footer>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

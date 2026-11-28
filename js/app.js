@@ -330,6 +330,7 @@ function ensureTile(id) {
   const v = document.createElement('video');
   v.autoplay = true; v.playsInline = true;
   if (id === myId) v.muted = true;
+  else if (prefs.spk && v.setSinkId) v.setSinkId(prefs.spk).catch(() => {});
   const av = el('div', 'avatar'); av.append(el('span'));
   const info = el('div', 'info');
   const left = el('div');
@@ -363,12 +364,30 @@ function updateTile(id) {
 }
 
 // ---------------- カメラ・マイク ----------------
+// 選んだ機器（なければ既定の機器）でトラックを取る。選んだ機器が外されていたら既定に戻す
+const prefs = { cam: store.get('camId', ''), mic: store.get('micId', ''), spk: store.get('spkId', '') };
+
+async function grab(kind) {
+  const base = kind === 'video'
+    ? { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { max: 15 } }
+    : { echoCancellation: true, noiseSuppression: true };
+  const id = kind === 'video' ? prefs.cam : prefs.mic;
+  const get = (c) => navigator.mediaDevices.getUserMedia({ [kind]: c });
+  let s;
+  try {
+    s = await get(id ? { ...base, deviceId: { exact: id } } : base);
+  } catch (e) {
+    if (!id || (e.name !== 'OverconstrainedError' && e.name !== 'NotFoundError')) throw e;
+    s = await get(base);
+  }
+  return kind === 'video' ? s.getVideoTracks()[0] : s.getAudioTracks()[0];
+}
+
 async function toggleCam() {
   if (me.cam) { stopCam(); }
   else {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, frameRate: { max: 15 } } });
-      localVideo = s.getVideoTracks()[0];
+      localVideo = await grab('video');
       me.cam = true;
       tiles.get(myId).querySelector('video').srcObject = new MediaStream([localVideo]);
     } catch (e) {
@@ -390,8 +409,7 @@ async function toggleMic() {
   if (me.mic) { stopMic(); }
   else {
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true } });
-      localAudio = s.getAudioTracks()[0];
+      localAudio = await grab('audio');
       me.mic = true;
     } catch (e) {
       console.warn(e);
@@ -411,6 +429,113 @@ function afterMediaChange() {
   $('micBtn').setAttribute('aria-pressed', me.mic);
   mesh?.refreshTracks();
   broadcastState();
+  startMeter();
+  if ($('devDialog').open) fillDevices();
+}
+
+// ---------------- デバイス設定 ----------------
+const canPickSpeaker = 'setSinkId' in HTMLMediaElement.prototype;
+if (!canPickSpeaker) $('spkField').hidden = true;
+
+async function fillDevices() {
+  let list = [];
+  try { list = await navigator.mediaDevices.enumerateDevices(); } catch { /* 無視 */ }
+  const fill = (sel, kind, chosen, word) => {
+    const devs = list.filter((d) => d.kind === kind && d.deviceId);
+    sel.replaceChildren(new Option('いつもの機器（既定）', ''));
+    devs.forEach((d, i) => { if (d.deviceId !== 'default') sel.add(new Option(d.label || `${word} ${i + 1}`, d.deviceId)); });
+    sel.value = [...sel.options].some((o) => o.value === chosen) ? chosen : '';
+    return devs;
+  };
+  const all = [
+    ...fill($('camSel'), 'videoinput', currentId(localVideo, prefs.cam), 'カメラ'),
+    ...fill($('micSel'), 'audioinput', currentId(localAudio, prefs.mic), 'マイク'),
+    ...(canPickSpeaker ? fill($('spkSel'), 'audiooutput', prefs.spk, 'スピーカー') : []),
+  ];
+  // 許可前は機器の名前が空になる
+  $('labelNote').hidden = all.every((d) => d.label);
+}
+// いま使っている機器を優先して選択状態にする
+function currentId(track, saved) {
+  return track?.getSettings().deviceId && saved ? track.getSettings().deviceId : saved;
+}
+
+async function switchDevice(kind, id) {
+  if (kind === 'spk') {
+    prefs.spk = id; store.set('spkId', id);
+    applySpeaker();
+    return;
+  }
+  const video = kind === 'cam';
+  prefs[kind] = id;
+  store.set(video ? 'camId' : 'micId', id);
+  // オフのときは保存だけ。次にオンにしたとき使われる
+  if (video ? !me.cam : !me.mic) return;
+  try {
+    const track = await grab(video ? 'video' : 'audio');
+    if (video) {
+      localVideo?.stop();
+      localVideo = track;
+      tiles.get(myId).querySelector('video').srcObject = new MediaStream([track]);
+    } else {
+      localAudio?.stop();
+      localAudio = track;
+    }
+    mesh?.refreshTracks();
+    startMeter();
+    toast(video ? 'カメラを切り替えました' : 'マイクを切り替えました');
+  } catch (e) {
+    console.warn(e);
+    toast(video ? 'そのカメラは使えませんでした' : 'そのマイクは使えませんでした');
+  }
+}
+
+function applySpeaker() {
+  if (!canPickSpeaker) return;
+  for (const [id, t] of tiles) {
+    if (id === myId) continue;
+    t.querySelector('video').setSinkId(prefs.spk).catch(() => {});
+  }
+}
+
+$('camSel').onchange = (e) => switchDevice('cam', e.target.value);
+$('micSel').onchange = (e) => switchDevice('mic', e.target.value);
+$('spkSel').onchange = (e) => switchDevice('spk', e.target.value);
+$('devBtn').onclick = () => { fillDevices(); $('devDialog').showModal(); startMeter(); };
+$('devDialog').addEventListener('close', stopMeter);
+navigator.mediaDevices?.addEventListener?.('devicechange', () => { if ($('devDialog').open) fillDevices(); });
+
+// マイクの音量メーター（設定画面を開いているときだけ動かす）
+let meter = null;
+function startMeter() {
+  stopMeter();
+  const open = $('devDialog').open;
+  $('meterNote').hidden = !!localAudio;
+  if (!open || !localAudio) return;
+  try {
+    const ac = new AudioContext();
+    ac.resume().catch(() => {});
+    const an = ac.createAnalyser();
+    an.fftSize = 512;
+    ac.createMediaStreamSource(new MediaStream([localAudio])).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    const loop = () => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $('micLevel').style.width = Math.min(100, (peak / 128) * 160) + '%';
+      meter.raf = requestAnimationFrame(loop);
+    };
+    meter = { ac, raf: 0 };
+    loop();
+  } catch { /* 無視 */ }
+}
+function stopMeter() {
+  if (!meter) return;
+  cancelAnimationFrame(meter.raf);
+  meter.ac.close().catch(() => {});
+  meter = null;
+  $('micLevel').style.width = '0';
 }
 function broadcastState() {
   updateTile(myId);

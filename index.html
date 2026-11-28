@@ -117,9 +117,24 @@
     <div class="controls">
       <button id="camBtn" class="ctl" aria-pressed="false"><span class="dot"></span>カメラ</button>
       <button id="micBtn" class="ctl" aria-pressed="false"><span class="dot"></span>マイク</button>
+      <button id="devBtn" class="ctl">デバイス設定</button>
       <button id="goalBtn" class="ctl">目標を変える</button>
     </div>
   </main>
+
+  <!-- 使うカメラ・マイク・スピーカーの選択 -->
+  <dialog id="devDialog" class="dev-dialog">
+    <form method="dialog">
+      <h3>使うデバイス</h3>
+      <label class="field"><span>カメラ</span><select id="camSel"></select></label>
+      <label class="field"><span>マイク</span><select id="micSel"></select></label>
+      <div class="meter" aria-hidden="true"><span id="micLevel"></span></div>
+      <p id="meterNote" class="muted small-text">マイクをオンにすると、ここで音の大きさを確認できます。</p>
+      <label class="field" id="spkField"><span>スピーカー</span><select id="spkSel"></select></label>
+      <p id="labelNote" class="muted small-text" hidden>機器の名前が出ないときは、一度カメラかマイクをオンにすると表示されます。</p>
+      <div class="row-end"><button class="btn primary">閉じる</button></div>
+    </form>
+  </dialog>
 
   <div id="toast" class="toast" hidden></div>
 

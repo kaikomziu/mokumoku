@@ -7,8 +7,9 @@ export const APPWRITE = {
 };
 
 // 在室判定：この秒数以内にハートビートがあれば「いる」とみなす
-export const PRESENCE_TTL_SEC = 35;
-export const HEARTBEAT_SEC = 10;
+// 在室の判定。ハートビートを短くして、落ちた人の「幽霊」が残る時間を減らす
+export const PRESENCE_TTL_SEC = 28;
+export const HEARTBEAT_SEC = 8;
 
 // WebRTC の STUN サーバー（TURN なし。厳しいNATでは繋がらないことがある）
 export const ICE_SERVERS = [
@@ -23,4 +24,4 @@ export const SKYWAY = {
   roomPrefix: 'mokumoku-',
 };
 
-export const APP_VERSION = '0.5.0';
+export const APP_VERSION = '0.6.0';

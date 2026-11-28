@@ -24,6 +24,10 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M4 4l16 16M10.6 6.2A9.8 9.8 0 0 1 12 6c5 0 8.5 4.5 9 6-.3.8-1.1 2-2.4 3.2M6.6 7.6C4.4 9 3.1 11 3 12c.5 1.5 4 6 9 6 1.5 0 2.8-.4 4-1"/></symbol>
     <symbol id="i-x" viewBox="0 0 24 24"><path d="M7 7l10 10M17 7 7 17"/></symbol>
   </svg>
 
@@ -37,6 +41,7 @@
     <div class="top-meta">
       <span class="live-dot" aria-hidden="true"></span>
       <span id="onlineCount">接続中…</span>
+      <button id="soundBtn" class="sound-btn" aria-pressed="true" title="通知音のオン・オフ"><svg class="ic"><use href="#i-bell"/></svg></button>
     </div>
   </header>
 
@@ -81,6 +86,8 @@
       <button id="openCreate" class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>部屋をつくる</button>
     </section>
 
+    <div class="tag-filter" id="tagFilter" role="group" aria-label="テーマで絞り込む"></div>
+
     <form id="createForm" class="create" hidden>
       <label class="field">
         <span>部屋の名前</span>
@@ -91,10 +98,20 @@
         <input name="topic" maxlength="80" placeholder="資格勉強の人どうぞ">
       </label>
       <label class="field">
+        <span>テーマ</span>
+        <select name="tag">
+          <option value="">なし</option><option>資格</option><option>受験</option><option>作業</option><option>読書</option><option>語学</option>
+        </select>
+      </label>
+      <label class="field">
         <span>定員</span>
         <select name="max">
           <option value="2">2人</option><option value="4">4人</option><option value="6">6人</option><option value="8" selected>8人</option>
         </select>
+      </label>
+      <label class="field wide">
+        <span>合言葉（任意・入れると一覧に出ず、合言葉を知る人だけ入れます）</span>
+        <input name="pass" maxlength="32" placeholder="空欄なら誰でも入れます" autocomplete="off">
       </label>
       <div class="row-end">
         <button type="button" id="cancelCreate" class="btn ghost">やめる</button>
@@ -191,6 +208,7 @@
       <button id="micBtn" class="ctl" aria-pressed="false"><svg class="ic"><use href="#i-mic"/></svg><span>マイク</span></button>
       <span class="dock-sep" aria-hidden="true"></span>
       <button id="devBtn" class="ctl"><svg class="ic"><use href="#i-sliders"/></svg><span>デバイス</span></button>
+      <button id="ambBtn" class="ctl" aria-pressed="false" title="自分だけに環境音を流す（相手には聞こえません）"><svg class="ic"><use href="#i-volume"/></svg><span id="ambLabel">環境音</span></button>
       <button id="goalBtn" class="ctl"><svg class="ic"><use href="#i-target"/></svg><span>目標</span></button>
     </div>
   </main>
@@ -207,6 +225,31 @@
       <label class="field" id="spkField"><span>スピーカー</span><select id="spkSel"></select></label>
       <p id="labelNote" class="note" hidden>機器の名前が出ないときは、一度カメラかマイクをオンにすると表示されます。</p>
       <div class="row-end"><button class="btn primary">閉じる</button></div>
+    </form>
+  </dialog>
+
+  <!-- 入室前の確認（映りと音を見てから入る） -->
+  <dialog id="preDialog" class="dev-dialog pre-dialog">
+    <form method="dialog" id="preForm">
+      <p class="kicker">Before You Enter</p>
+      <h3 id="preRoomName">部屋に入る前に</h3>
+      <div class="pre-preview">
+        <video id="preVideo" autoplay playsinline muted></video>
+        <div class="pre-off" id="preOff">カメラはオフです</div>
+      </div>
+      <div class="pre-row">
+        <label class="check"><input type="checkbox" id="preCam"> カメラをオンにして入る</label>
+        <label class="check"><input type="checkbox" id="preMic"> マイクをオンにして入る</label>
+      </div>
+      <div class="meter" aria-hidden="true"><span id="preLevel"></span></div>
+      <p class="note" id="preMicNote">マイクをオンにすると、音の大きさが見えます。</p>
+      <label class="field" id="preNameField"><span>なまえ（部屋に出る名前）</span><input id="preName" maxlength="24" autocomplete="nickname"></label>
+      <label class="field" id="prePassField" hidden><span>合言葉</span><input id="prePass" maxlength="32" autocomplete="off" placeholder="合言葉を入力"></label>
+      <p class="error" id="preError" hidden></p>
+      <div class="row-end">
+        <button type="button" id="preCancel" class="btn ghost">やめる</button>
+        <button type="button" id="preGo" class="btn primary">入る</button>
+      </div>
     </form>
   </dialog>
 

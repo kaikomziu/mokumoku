@@ -96,11 +96,32 @@ async function refreshLobby() {
   }
 }
 
+// テーマで絞り込む（すべて／資格 など）
+const TAGS = ['資格', '受験', '作業', '読書', '語学'];
+let activeTag = '';
+function renderTagFilter() {
+  const box = $('tagFilter');
+  if (box.childElementCount) return;
+  for (const t of ['すべて', ...TAGS]) {
+    const b = el('button', null, t);
+    b.setAttribute('aria-pressed', String((t === 'すべて') === !activeTag));
+    b.onclick = () => {
+      activeTag = t === 'すべて' ? '' : t;
+      for (const x of box.children) x.setAttribute('aria-pressed', String(x === b));
+      refreshLobby();
+    };
+    box.append(b);
+  }
+}
+
 function renderRooms(rooms) {
+  renderTagFilter();
   const list = $('roomList');
   // 出てくるアニメーションは最初の表示だけ（定期更新のたびにチラつかないように）
   const firstPaint = !list.querySelector('.room-card');
   list.replaceChildren();
+  // テーマで絞る
+  if (activeTag) rooms = rooms.filter((r) => r.tag === activeTag);
   // 人がいる部屋を先に
   rooms.sort((a, b) => b.members.length - a.members.length || b.activeAt.localeCompare(a.activeAt));
   if (!rooms.length) {
@@ -115,7 +136,13 @@ function renderRooms(rooms) {
     else card.style.animation = 'none';
     const top = el('div', 'card-top');
     top.append(el('span', 'no', `No.${String(idx + 1).padStart(2, '0')}`), el('span', 'state', full ? 'FULL' : n ? 'LIVE' : 'OPEN'));
+    if (r.tag) top.insertBefore(el('span', 'tagchip', `#${r.tag}`), top.lastChild);
     card.append(top, el('h3', null, r.name), el('p', 'topic', r.topic || 'ひとことはありません'));
+    if (r.passHash) {
+      const lk = el('span', 'lock');
+      lk.innerHTML = '<svg class="ic"><use href="#i-lock"/></svg>合言葉つき';
+      card.append(lk);
+    }
     if (n) card.append(el('div', 'names', r.members.map((m) => m.name).join('・') + ' が勉強中'));
     const who = el('div', 'who');
     const seats = el('div', 'seats');
@@ -124,7 +151,7 @@ function renderRooms(rooms) {
     const row = el('div', 'foot-row');
     const btn = el('button', 'btn' + (full ? '' : ' primary'), full ? '満員' : '入る');
     btn.disabled = full;
-    btn.onclick = () => enterRoom(r.$id);
+    btn.onclick = () => openPrecheck(r);
     row.append(who, btn);
     card.append(row);
     list.append(card);
@@ -150,15 +177,19 @@ $('createForm').addEventListener('submit', async (e) => {
   const btn = f.querySelector('button.primary');
   btn.disabled = true;
   try {
+    const pass = f.pass.value.trim();
     const r = await api.createRoom({
       name: f.name.value.trim(),
       topic: f.topic.value.trim(),
       maxMembers: Number(f.max.value),
       createdBy: user.$id,
+      tag: f.tag.value,
+      pass,
     });
     f.reset();
     f.hidden = true;
-    await enterRoom(r.$id);
+    // 作った本人は合言葉を聞かれない
+    openPrecheck(r, { skipPass: true });
   } catch (err) {
     console.error(err);
     toast('部屋をつくれませんでした');
@@ -175,17 +206,26 @@ function requireName() {
 }
 
 // ---------------- 部屋に入る ----------------
-async function enterRoom(roomId) {
-  if (room) return;
-  if (!requireName()) return;
+// 戻り値：入れたら true。合言葉違い・満員などは opts.onFail に理由を渡して false
+async function enterRoom(roomId, opts = {}) {
+  if (room) return false;
+  if (!requireName()) return false;
   try {
     const [r, members] = await Promise.all([api.getRoom(roomId), api.listMembers(roomId)]);
-    if (members.length >= r.maxMembers) { toast('満員です'); return; }
+    if (members.length >= r.maxMembers) { opts.onFail?.('満員です'); return false; }
+    if (r.passHash && !opts.skipPass) {
+      if ((await api.sha256Hex(opts.pass || '')) !== r.passHash) { opts.onFail?.('合言葉が違います'); return false; }
+    }
     room = r;
     location.hash = `#/r/${roomId}`;
     me.joinedAt = Date.now();
     me.status = 'focus';
     showRoom();
+    quietUntil = Date.now() + 4000;
+    // 入室前の確認で選んだ機器をオンにする（プレビューは止めてから取り直す）
+    opts.onReady?.();
+    if (opts.cam) await toggleCam();
+    if (opts.mic) await toggleMic();
 
     const handlers = {
       // トラックの増減を確実に反映するため、毎回新しい MediaStream を渡す
@@ -223,12 +263,136 @@ async function enterRoom(roomId) {
     timers.push(setInterval(() => room && api.touchRoom(room.$id), 60_000));
     addSys('入室しました');
     renderEveryone();
+    return true;
   } catch (e) {
     console.error(e);
     toast('部屋に入れませんでした');
     await leaveRoom(true);
+    return false;
   }
 }
+
+// ---------------- 入室前の確認（映りと音を見てから入る） ----------------
+let pre = null; // { room, skipPass, vTrack, aTrack, ac, raf }
+
+async function openPrecheck(r, { skipPass = false } = {}) {
+  if (!requireName()) return;
+  stopPre();
+  pre = { room: r, skipPass, vTrack: null, aTrack: null, ac: null, raf: 0 };
+  $('preRoomName').textContent = r.name;
+  $('preName').value = me.name;
+  $('prePassField').hidden = skipPass || !r.passHash;
+  $('prePass').value = '';
+  $('preCam').checked = false;
+  $('preMic').checked = false;
+  $('preError').hidden = true;
+  setPreVideo(null);
+  renderPreMic();
+  $('preDialog').showModal();
+}
+
+function preErr(msg) {
+  $('preError').textContent = msg;
+  $('preError').hidden = false;
+}
+
+function setPreVideo(track) {
+  const v = $('preVideo');
+  v.srcObject = track ? new MediaStream([track]) : null;
+  if (track) v.setAttribute('data-on', ''); else v.removeAttribute('data-on');
+  $('preOff').hidden = !!track;
+}
+
+function renderPreMic() {
+  $('preMicNote').hidden = !!pre?.aTrack;
+  if (!pre?.aTrack) $('preLevel').style.width = '0';
+}
+
+$('preCam').onchange = async (e) => {
+  if (!pre) return;
+  if (!e.target.checked) { pre.vTrack?.stop(); pre.vTrack = null; setPreVideo(null); return; }
+  try {
+    pre.vTrack = await grab('video');
+    setPreVideo(pre.vTrack);
+  } catch {
+    e.target.checked = false;
+    toast('カメラを使えませんでした');
+  }
+};
+$('preMic').onchange = async (e) => {
+  if (!pre) return;
+  if (!e.target.checked) { pre.aTrack?.stop(); pre.aTrack = null; stopPreMeter(); renderPreMic(); return; }
+  try {
+    pre.aTrack = await grab('audio');
+    startPreMeter(pre.aTrack);
+    renderPreMic();
+  } catch {
+    e.target.checked = false;
+    toast('マイクを使えませんでした');
+  }
+};
+
+// プレビュー用の音量メーター（ダイアログが開いている間だけ動かす）
+let preMeter = null;
+function startPreMeter(track) {
+  stopPreMeter();
+  try {
+    const ac = new AudioContext();
+    ac.resume().catch(() => {});
+    const an = ac.createAnalyser();
+    an.fftSize = 512;
+    ac.createMediaStreamSource(new MediaStream([track])).connect(an);
+    const buf = new Uint8Array(an.fftSize);
+    preMeter = { ac, raf: 0 };
+    const loop = () => {
+      an.getByteTimeDomainData(buf);
+      let peak = 0;
+      for (const v of buf) peak = Math.max(peak, Math.abs(v - 128));
+      $('preLevel').style.width = Math.min(100, (peak / 128) * 160) + '%';
+      preMeter.raf = requestAnimationFrame(loop);
+    };
+    loop();
+  } catch { /* 無視 */ }
+}
+function stopPreMeter() {
+  if (!preMeter) return;
+  cancelAnimationFrame(preMeter.raf);
+  preMeter.ac.close().catch(() => {});
+  preMeter = null;
+  $('preLevel').style.width = '0';
+}
+
+// プレビューの機器を止める（入室するときと閉じるときに呼ぶ）
+function stopPre() {
+  stopPreMeter();
+  pre?.vTrack?.stop();
+  pre?.aTrack?.stop();
+  pre = null;
+  setPreVideo(null);
+}
+
+$('preCancel').onclick = () => $('preDialog').close();
+$('preDialog').addEventListener('close', stopPre);
+// Enter キーで入る
+$('preForm').addEventListener('submit', (e) => { e.preventDefault(); $('preGo').click(); });
+$('preGo').onclick = async () => {
+  if (!pre) return;
+  const name = $('preName').value.trim();
+  if (!name) { preErr('なまえを入れてください'); return; }
+  me.name = name;
+  store.set('name', name);
+  $('myName').value = name;
+  const { room: r, skipPass } = pre;
+  const ok = await enterRoom(r.$id, {
+    cam: $('preCam').checked,
+    mic: $('preMic').checked,
+    pass: $('prePass').value,
+    skipPass,
+    onFail: preErr,
+    onReady: stopPre,
+  });
+  if (ok) $('preDialog').close();
+};
 
 // 映像・音声の経路を決める：SkyWay SFU が使えればそれを、だめなら P2P メッシュ
 async function connectMedia(roomId, on) {
@@ -262,11 +426,13 @@ function knowMember(m) {
   if (m.peerId === myId || !room || m.roomId !== room.$id) return;
   if (!infos.has(m.peerId)) {
     infos.set(m.peerId, { name: m.name, goal: m.goal, cam: false, mic: false, status: 'focus', joinedAt: Date.parse(m.$createdAt) || Date.now() });
+    notifyNew('join');
   }
   const t = ensureTile(m.peerId);
   if (!mesh.has(m.peerId)) {
     t.classList.add('connecting');
-    mesh.meet(m.peerId).catch((e) => console.error('meet', e));
+    // SFU は meet() が値を返さないので、Promise にそろえてから例外を受ける
+    Promise.resolve().then(() => mesh.meet(m.peerId)).catch((e) => console.error('meet', e));
   }
 }
 
@@ -337,6 +503,7 @@ async function leaveRoom(silent = false) {
   unread = 0; renderUnread();
   timers.splice(0).forEach(clearInterval);
   stopCam(); stopMic();
+  stopAmb(); ambIdx = 0; renderAmb();
   room = null;
   infos.clear();
   tiles.clear();
@@ -397,8 +564,16 @@ function ensureTile(id) {
   const right = el('div');
   right.append(el('div', 'badge'), el('div', 'elapsed'));
   info.append(left, right);
-  t.append(v, av, el('div', 'mic-off', 'ミュート'), info);
+  const muteTag = el('div', 'mute-tag', '相手をミュート中');
+  muteTag.hidden = true;
+  t.append(v, av, el('div', 'mic-off', 'ミュート'), muteTag, info);
   tiles.set(id, t);
+  if (id !== myId) {
+    const nm = t.querySelector('.name');
+    nm.style.cursor = 'pointer';
+    nm.title = 'タップで、この人の音をミュート／解除（自分の画面だけ）';
+    nm.onclick = () => toggleMuteName(id, infos.get(id)?.name);
+  }
   // 自分のタイルは常に先頭
   if (id === myId) $('tiles').prepend(t); else $('tiles').append(t);
   updateTile(id);
@@ -413,6 +588,12 @@ function updateTile(id) {
   if (!i) return;
   const name = id === myId ? `${i.name}（自分）` : i.name;
   t.querySelector('.name').textContent = name;
+  // 相手のミュート（自分の画面で、その人の音だけ止める）
+  const muted = id !== myId && mutedIds.has(id);
+  t.classList.toggle('muted', muted);
+  const vid = t.querySelector('video');
+  if (id !== myId) vid.muted = muted;
+  t.querySelector('.mute-tag').hidden = !muted;
   t.querySelector('.goal').textContent = i.goal || '';
   t.querySelector('.avatar span').textContent = (i.name || '?').slice(0, 1);
   t.querySelector('.badge').textContent = i.status === 'rest' ? '休憩中' : '集中';
@@ -617,6 +798,85 @@ $('goalBtn').onclick = () => {
   heartbeat();
 };
 
+// ---------------- 環境音（自分だけに流す。ファイルは使わず、ブラウザで作る） ----------------
+const AMB_MODES = [['off', 'OFF'], ['rain', '雨'], ['cafe', 'カフェ'], ['fire', '焚き火']];
+let ambIdx = 0;
+let amb = null; // { ac, nodes, timer }
+
+function noiseSource(ac, brown) {
+  const len = ac.sampleRate * 2;
+  const buf = ac.createBuffer(1, len, ac.sampleRate);
+  const d = buf.getChannelData(0);
+  let last = 0;
+  for (let i = 0; i < len; i++) {
+    const w = Math.random() * 2 - 1;
+    if (brown) { last = (last + 0.02 * w) / 1.02; d[i] = last * 3.5; } else d[i] = w;
+  }
+  const src = ac.createBufferSource();
+  src.buffer = buf;
+  src.loop = true;
+  return src;
+}
+
+function stopAmb() {
+  if (!amb) return;
+  clearInterval(amb.timer);
+  for (const n of amb.nodes) { try { n.stop(); } catch { /* 無視 */ } }
+  amb.ac.close().catch(() => {});
+  amb = null;
+}
+
+function startAmb(mode) {
+  stopAmb();
+  if (mode === 'off') return;
+  try {
+    const ac = new AudioContext();
+    const master = ac.createGain();
+    master.gain.value = 0.22;
+    master.connect(ac.destination);
+    const nodes = [];
+    let timer = null;
+    if (mode === 'rain') {
+      const src = noiseSource(ac, false);
+      const f = ac.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 1800;
+      src.connect(f).connect(master); nodes.push(src); src.start();
+    } else if (mode === 'cafe') {
+      const src = noiseSource(ac, true);
+      const f = ac.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 600; f.Q.value = 0.6;
+      src.connect(f).connect(master); nodes.push(src); src.start();
+    } else if (mode === 'fire') {
+      // パチパチ：高めのノイズを短く、不規則に鳴らす
+      const src = noiseSource(ac, false);
+      const f = ac.createBiquadFilter(); f.type = 'highpass'; f.frequency.value = 2500;
+      const g = ac.createGain(); g.gain.value = 0;
+      src.connect(f).connect(g).connect(master); nodes.push(src); src.start();
+      timer = setInterval(() => {
+        const t = ac.currentTime;
+        g.gain.cancelScheduledValues(t);
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.exponentialRampToValueAtTime(0.1 + Math.random() * 0.5, t + 0.01);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + 0.08 + Math.random() * 0.1);
+      }, 120 + Math.random() * 300);
+    }
+    amb = { ac, nodes, timer };
+  } catch (e) {
+    console.warn('環境音', e);
+  }
+}
+
+function renderAmb() {
+  const [key, label] = AMB_MODES[ambIdx];
+  $('ambLabel').textContent = key === 'off' ? '環境音' : label;
+  $('ambBtn').setAttribute('aria-pressed', String(key !== 'off'));
+}
+$('ambBtn').onclick = () => {
+  ambIdx = (ambIdx + 1) % AMB_MODES.length;
+  renderAmb();
+  startAmb(AMB_MODES[ambIdx][0]);
+  // ヘッドホンでないとマイクに拾われて、相手にも聞こえてしまう
+  if (ambIdx) toast('環境音を自分だけに流しています（ヘッドホン推奨）');
+};
+
 // ---------------- ポモドーロ・勉強時間 ----------------
 const FOCUS = 25 * 60, REST = 5 * 60;
 let phase = 'focus'; // focus | rest
@@ -683,6 +943,66 @@ function renderStats() {
   renderToday();
 }
 
+// ---------------- 通知音・タブのお知らせ ----------------
+let soundOn = store.get('sound', true);
+let quietUntil = 0; // 入室直後は、いま居る人の分で鳴らさない
+let missed = 0;
+const baseTitle = () => document.title.replace(/^\(\d+\) /, '');
+function applySoundBtn() { $('soundBtn').setAttribute('aria-pressed', String(soundOn)); }
+applySoundBtn();
+$('soundBtn').onclick = () => {
+  soundOn = !soundOn;
+  store.set('sound', soundOn);
+  applySoundBtn();
+  if (soundOn) ping(660);
+};
+function ping(freq) {
+  if (!soundOn) return;
+  try {
+    const ac = new AudioContext();
+    const o = ac.createOscillator(), g = ac.createGain();
+    o.frequency.value = freq;
+    g.gain.setValueAtTime(0.0001, ac.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.1, ac.currentTime + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + 0.35);
+    o.connect(g).connect(ac.destination);
+    o.start(); o.stop(ac.currentTime + 0.4);
+    setTimeout(() => ac.close().catch(() => {}), 600);
+  } catch { /* 無視 */ }
+}
+// kind: 'join'（入室）／'msg'（メッセージ）
+function notifyNew(kind) {
+  if (Date.now() < quietUntil) return;
+  ping(kind === 'join' ? 520 : 780);
+  if (document.hidden) {
+    missed++;
+    document.title = `(${missed}) ${baseTitle()}`;
+  }
+}
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && missed) { missed = 0; document.title = baseTitle(); }
+});
+
+// ---------------- 言葉のフィルター・ミュート（自分の画面だけ） ----------------
+const NG_WORDS = ['死ね', 'しね', 'バカ', 'ばか', 'きもい', 'うざい', 'ブス', 'ゴミ'];
+function filterText(text) {
+  let out = text;
+  for (const w of NG_WORDS) out = out.split(w).join('＊'.repeat(w.length));
+  return out;
+}
+// ミュートは参加者 ID で判定する（同じ名前の人がいても区別できる）。この画面のあいだだけ有効
+const mutedIds = new Set();
+function toggleMuteName(peerId, name) {
+  if (!peerId || peerId === myId) return;
+  if (mutedIds.has(peerId)) { mutedIds.delete(peerId); toast(`${name || '相手'} さんのミュートを解除しました`); }
+  else { mutedIds.add(peerId); toast(`${name || '相手'} さんをミュートしました（自分の画面だけ）`); }
+  for (const id of tiles.keys()) updateTile(id);
+  // 表示中のメッセージも反映する
+  for (const li of $('chatLog').querySelectorAll('li.msg[data-peer]')) {
+    li.classList.toggle('muted-msg', mutedIds.has(li.dataset.peer));
+  }
+}
+
 // ---------------- チャット（Appwrite に保存、あとから来た人にも見える） ----------------
 const seenMsg = new Set();
 let unread = 0;
@@ -696,9 +1016,14 @@ function renderMessage(m, fromHistory = false) {
   if (seenMsg.has(m.$id)) return;
   seenMsg.add(m.$id);
   const mine = m.peerId === myId;
-  const li = el('li', `msg${mine ? ' mine' : ''}${m.kind === 'progress' ? ' progress' : ''}`);
+  const muted = !mine && mutedIds.has(m.peerId);
+  const li = el('li', `msg${mine ? ' mine' : ''}${m.kind === 'progress' ? ' progress' : ''}${muted ? ' muted-msg' : ''}`);
+  li.dataset.peer = m.peerId;
   const meta = el('div', 'meta');
-  meta.append(el('b', null, mine ? '自分' : m.name), el('span', null, hhmm(m.$createdAt)));
+  const who = el('b', null, mine ? '自分' : m.name);
+  // 名前をタップするとミュート・解除
+  if (!mine) { who.title = 'タップでミュート／解除'; who.onclick = () => toggleMuteName(m.peerId, m.name); }
+  meta.append(who, el('span', null, hhmm(m.$createdAt)));
   const bubble = el('div', 'bubble');
   if (m.kind === 'progress') {
     bubble.innerHTML = '<svg class="ic"><use href="#i-check"/></svg>';
@@ -708,7 +1033,10 @@ function renderMessage(m, fromHistory = false) {
   }
   li.append(meta, bubble);
   appendLog(li);
-  if (!fromHistory && !mine && $('paneChat').hidden) { unread++; renderUnread(); }
+  if (!fromHistory && !mine) {
+    notifyNew('msg');
+    if ($('paneChat').hidden) { unread++; renderUnread(); }
+  }
 }
 function addSys(text) { appendLog(el('li', 'sys', text)); }
 function appendLog(li) {
@@ -725,6 +1053,7 @@ function renderUnread() {
 
 async function send(text, kind = 'chat') {
   if (!room || !text) return;
+  text = filterText(text);
   try {
     const m = await api.postMessage({ roomId: room.$id, peerId: myId, name: me.name, text, kind });
     renderMessage(m);
@@ -872,8 +1201,13 @@ async function boot() {
 
   const m = location.hash.match(/^#\/r\/([\w.-]+)/);
   if (m) {
-    if (me.name) enterRoom(m[1]);
-    else toast('なまえを入れてから、部屋一覧から入ってください');
+    // 直接リンクで来たときも、入室前の確認（合言葉つき部屋なら合言葉の入力）を通す
+    try {
+      const r = await api.getRoom(m[1]);
+      openPrecheck(r);
+    } catch {
+      toast('部屋が見つかりませんでした');
+    }
   }
 }
 boot();

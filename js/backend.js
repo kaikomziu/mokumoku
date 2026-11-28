@@ -41,7 +41,7 @@ export async function ensureSession() {
 // ---------- 部屋 ----------
 export async function listRoomsWithCounts() {
   const [rooms, members] = await Promise.all([
-    db.listRows({ databaseId: DB, tableId: T.rooms, queries: [Query.orderDesc('activeAt'), Query.limit(60)] }),
+    db.listRows({ databaseId: DB, tableId: T.rooms, queries: [Query.equal('hidden', false), Query.orderDesc('activeAt'), Query.limit(60)] }),
     db.listRows({
       databaseId: DB, tableId: T.members,
       queries: [Query.greaterThan('seenAt', isoAgo(PRESENCE_TTL_SEC)), Query.limit(500)],
@@ -56,10 +56,17 @@ export async function getRoom(roomId) {
   return db.getRow({ databaseId: DB, tableId: T.rooms, rowId: roomId });
 }
 
-export async function createRoom({ name, topic, maxMembers, createdBy }) {
+// 合言葉はハッシュにして保存する（部屋の一覧には出さない）
+export async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text));
+  return [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+export async function createRoom({ name, topic, maxMembers, createdBy, tag = '', pass = '' }) {
+  const passHash = pass ? await sha256Hex(pass) : '';
   return db.createRow({
     databaseId: DB, tableId: T.rooms, rowId: ID.unique(),
-    data: { name, topic, maxMembers, createdBy, activeAt: now() },
+    data: { name, topic, maxMembers, createdBy, tag, passHash, hidden: !!pass, activeAt: now() },
   });
 }
 

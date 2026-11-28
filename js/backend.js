@@ -1,11 +1,27 @@
 // Appwrite まわり：匿名ログイン・部屋一覧・在室・シグナリング
-import { Client, Account, TablesDB, Realtime, Query, ID } from 'https://cdn.jsdelivr.net/npm/appwrite@29.2.0/+esm';
-import { APPWRITE, PRESENCE_TTL_SEC } from './config.js';
+import { Client, Account, TablesDB, Realtime, Functions, Query, ID } from 'https://cdn.jsdelivr.net/npm/appwrite@29.2.0/+esm';
+import { APPWRITE, PRESENCE_TTL_SEC, SKYWAY } from './config.js';
 
 const client = new Client().setEndpoint(APPWRITE.endpoint).setProject(APPWRITE.projectId);
 const account = new Account(client);
 const db = new TablesDB(client);
 const realtime = new Realtime(client);
+const functions = new Functions(client);
+
+// SkyWay Auth Token を Appwrite Function で発行してもらう（失敗したら例外）
+export async function fetchSkywayToken(roomId, peerId) {
+  const ex = await functions.createExecution({
+    functionId: SKYWAY.tokenFunctionId,
+    body: JSON.stringify({ roomId, peerId }),
+    async: false,
+  });
+  let res = {};
+  try { res = JSON.parse(ex.responseBody || '{}'); } catch { /* 無視 */ }
+  if (ex.responseStatusCode !== 200 || !res.token) {
+    throw new Error(`skyway token: ${ex.responseStatusCode} ${res.error || ''}`);
+  }
+  return res.token;
+}
 const DB = APPWRITE.databaseId;
 const T = APPWRITE.tables;
 

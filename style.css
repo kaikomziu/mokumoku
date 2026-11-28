@@ -228,6 +228,7 @@ button, input, select { font: inherit; color: inherit; }
 .room-title h2 { margin: 6px 0 0; font-family: var(--serif); font-size: clamp(26px, 4vw, 38px); font-weight: 700; line-height: 1.25; }
 .room-title p.muted { margin: 4px 0 0; font-size: 14px; }
 .count { color: var(--accent); margin-left: 8px; }
+.net-mode:not(:empty) { margin-left: 10px; padding: 1px 7px; border: 1px solid var(--line-strong); border-radius: 999px; font-size: 10px; cursor: help; }
 .room-bar-right { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .room-body { display: grid; grid-template-columns: 1fr 320px; gap: 20px; align-items: start; }

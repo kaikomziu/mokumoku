@@ -16,4 +16,11 @@ export const ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-export const APP_VERSION = '0.4.0';
+// SkyWay（SFU）。トークンは Appwrite Function で発行。使えないときは P2P メッシュに戻る
+export const SKYWAY = {
+  enabled: true,
+  tokenFunctionId: 'skyway-token',
+  roomPrefix: 'mokumoku-',
+};
+
+export const APP_VERSION = '0.5.0';

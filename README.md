@@ -8,15 +8,28 @@
   - `members`：在室者。行ID = タブごとの peerId。10秒ごとに `seenAt` を更新し、35秒以内なら在室扱い
   - `signals`：WebRTC の offer / answer。宛先が読んだら削除。Realtime で自分宛てだけ購読
   - `messages`：部屋のチャット・進捗報告（kind = chat / progress）。3日で掃除。入室時に最新60件を読む
-- **映像・音声・状態共有**：WebRTC メッシュ（ブラウザ同士で直接）。ICE はまとめて送る非トリクル方式
-  - 発信するのは peerId が小さい側だけ（衝突回避）
-  - カメラ・マイクのオンオフは `replaceTrack` で切り替え（再ネゴなし）。状態はデータチャネルで共有
-- STUN のみ（TURN なし）。厳しい NAT 同士だと繋がらないことがある
+- **映像・音声（第一候補）**：SkyWay SFU（`js/sfu.js`、@skyway-sdk/room）
+  - SkyWay のルーム名 = `mokumoku-<Appwrite の roomId>`、メンバー名 = peerId
+  - SFU ではデータ通信が使えないので、名前・目標・状態・進捗は**メンバーのメタデータ**で共有
+  - SkyWay の TURN も有効なので、厳しい NAT でも繋がりやすい
+  - トークンは Appwrite Function `skyway-token`（`functions/skyway-token`）が発行。部屋名とメンバー名を絞った v3 トークン、有効3時間（期限前に取り直す）
+- **映像・音声（予備）**：SkyWay が使えない（Function 未設定など）ときは WebRTC メッシュ（`js/rtc.js`）に自動で戻る
+  - ICE はまとめて送る非トリクル方式、発信は peerId が小さい側だけ、状態はデータチャネルで共有。STUN のみ
+- 部屋の上の小さな表示（SFU / P2P）で、いまどちらで繋がっているか分かる
+
+## SkyWay の設定
+Appwrite コンソール → Functions → `skyway-token` → Settings → Environment variables に次の2つを追加し、Deployments から最新を Redeploy する（変数は再デプロイで反映）
+- `SKYWAY_APP_ID`：SkyWay のアプリケーションID
+- `SKYWAY_SECRET_KEY`：SkyWay のシークレットキー（Secret にチェック）
+
+Function のコードを更新したときは `functions/skyway-token` を tar.gz にしてデプロイする。
 
 ## ファイル
 - `js/config.js` 接続先・定数・バージョン
 - `js/backend.js` Appwrite まわり
-- `js/rtc.js` WebRTC メッシュ
+- `js/sfu.js` SkyWay SFU
+- `js/rtc.js` WebRTC メッシュ（予備）
+- `functions/skyway-token/` SkyWay トークン発行（Appwrite Function, node-22）
 - `js/app.js` 画面と流れ（ロビー / 部屋 / ポモドーロ / チャット / 今日のタスク進捗）
 
 ## ローカル実行

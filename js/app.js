@@ -1,7 +1,7 @@
 // 画面とアプリ全体の流れ
 import * as api from './backend.js';
 import { Mesh } from './rtc.js';
-import { HEARTBEAT_SEC, APP_VERSION } from './config.js';
+import { HEARTBEAT_SEC, APP_VERSION, SKYWAY } from './config.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -187,18 +187,15 @@ async function enterRoom(roomId) {
     me.status = 'focus';
     showRoom();
 
-    mesh = new Mesh({
-      myId,
-      send: (to, payload) => api.sendSignal(room.$id, myId, to, payload),
-      getTracks: () => ({ audio: localAudio, video: localVideo }),
-      on: {
-        stream: (id, stream) => { const v = ensureTile(id).querySelector('video'); if (v.srcObject !== stream) v.srcObject = stream; },
-        open: (id) => { mesh.sendTo(id, { t: 'hello', ...myInfo() }); tiles.get(id)?.classList.remove('connecting'); },
-        message: onPeerMessage,
-        close: (id) => removePeer(id),
-        state: (id, s) => { if (s === 'connected') tiles.get(id)?.classList.remove('connecting'); },
-      },
-    });
+    const handlers = {
+      // トラックの増減を確実に反映するため、毎回新しい MediaStream を渡す
+      stream: (id, stream) => { ensureTile(id).querySelector('video').srcObject = new MediaStream(stream.getTracks()); },
+      open: (id) => { mesh.sendTo(id, { t: 'hello', ...myInfo() }); tiles.get(id)?.classList.remove('connecting'); },
+      message: onPeerMessage,
+      close: (id) => removePeer(id),
+      state: (id, s) => { if (s === 'connected') tiles.get(id)?.classList.remove('connecting'); },
+    };
+    mesh = await connectMedia(roomId, handlers);
 
     // 自分宛てのシグナルを先に聞きはじめてから在室登録する
     signalSub = await api.onSignals(myId, async ({ id, from, roomId: rid, payload }) => {
@@ -231,6 +228,34 @@ async function enterRoom(roomId) {
     toast('部屋に入れませんでした');
     await leaveRoom(true);
   }
+}
+
+// 映像・音声の経路を決める：SkyWay SFU が使えればそれを、だめなら P2P メッシュ
+async function connectMedia(roomId, on) {
+  const getTracks = () => ({ audio: localAudio, video: localVideo });
+  if (SKYWAY.enabled) {
+    try {
+      const { Sfu } = await import('./sfu.js');
+      const sfu = new Sfu({
+        myId, getTracks, getInfo: myInfo, on,
+        fetchToken: () => api.fetchSkywayToken(roomId, myId),
+      });
+      // join の途中で届くイベントが mesh を参照できるよう、先に入れておく
+      mesh = sfu;
+      await sfu.join(SKYWAY.roomPrefix + roomId);
+      setNetMode('SFU');
+      return sfu;
+    } catch (e) {
+      console.warn('SkyWay が使えないので P2P で接続します', e);
+      mesh = null;
+    }
+  }
+  setNetMode('P2P');
+  return new Mesh({ myId, send: (to, payload) => api.sendSignal(roomId, myId, to, payload), getTracks, on });
+}
+function setNetMode(mode) {
+  $('netMode').textContent = mode;
+  $('netMode').title = mode === 'SFU' ? 'SkyWay の SFU サーバー経由で接続しています' : 'ブラウザ同士で直接接続しています';
 }
 
 function knowMember(m) {

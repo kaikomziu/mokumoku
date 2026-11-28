@@ -82,7 +82,18 @@ function scheduleLobbyRefresh() {
   lobbyRefreshTimer = setTimeout(refreshLobby, 700);
 }
 
+// SFU の今月の入室回数（SkyWay 使用量の目安。実際の請求量ではない）
+async function refreshUsage() {
+  try {
+    const n = await api.countJoinsThisMonth();
+    $('usageNote').textContent = `今月のSFU入室 ${n}回（目安）`;
+  } catch (e) {
+    console.warn('usage', e);
+  }
+}
+
 async function refreshLobby() {
+  refreshUsage();
   try {
     const rooms = await api.listRoomsWithCounts();
     const total = rooms.reduce((n, r) => n + r.members.length, 0);
@@ -408,6 +419,7 @@ async function connectMedia(roomId, on) {
       mesh = sfu;
       await sfu.join(SKYWAY.roomPrefix + roomId);
       setNetMode('SFU');
+      api.logJoin(roomId, 'sfu'); // 使用量の目安のため、SFU の入室を数える
       return sfu;
     } catch (e) {
       console.warn('SkyWay が使えないので P2P で接続します', e);

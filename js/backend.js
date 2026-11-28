@@ -112,6 +112,25 @@ export async function sweepStale() {
   ]);
 }
 
+// ---------- SFU の入室回数（SkyWay 使用量の目安） ----------
+// SkyWay の使用量は API で取れないため、SFU に入った回数をこちらで数える
+export async function logJoin(roomId, mode = 'sfu') {
+  try {
+    await db.createRow({ databaseId: DB, tableId: T.joins, rowId: ID.unique(), data: { roomId, mode } });
+  } catch (e) { console.warn('logJoin', e); }
+}
+
+// 今月の入室回数（今月1日 0:00 以降の行数）
+export async function countJoinsThisMonth() {
+  const d = new Date();
+  const start = new Date(d.getFullYear(), d.getMonth(), 1).toISOString();
+  const res = await db.listRows({
+    databaseId: DB, tableId: T.joins,
+    queries: [Query.greaterThanEqual('$createdAt', start), Query.limit(1)],
+  });
+  return res.total;
+}
+
 // ---------- チャット・進捗報告 ----------
 // 部屋の最近のメッセージ（古い順で返す）
 export async function listMessages(roomId, limit = 60) {

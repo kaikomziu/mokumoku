@@ -3,7 +3,7 @@ export const APPWRITE = {
   endpoint: 'https://sgp.cloud.appwrite.io/v1',
   projectId: '6b01a1c500206040e819',
   databaseId: 'mokumoku',
-  tables: { rooms: 'rooms', members: 'members', signals: 'signals', messages: 'messages' },
+  tables: { rooms: 'rooms', members: 'members', signals: 'signals', messages: 'messages', joins: 'joins' },
 };
 
 // 在室判定：この秒数以内にハートビートがあれば「いる」とみなす
@@ -24,4 +24,4 @@ export const SKYWAY = {
   roomPrefix: 'mokumoku-',
 };
 
-export const APP_VERSION = '0.6.0';
+export const APP_VERSION = '0.7.0';

@@ -5,18 +5,35 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>もくもく自習室</title>
   <meta name="description" content="ブラウザだけで入れるオンライン自習室。カメラはオフでも OK、しゃべらず黙々と。">
+  <meta name="theme-color" content="#f2ede4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#13110e" media="(prefers-color-scheme: dark)">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Shippori+Mincho:wght@600;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Fraunces:opsz,wght@9..144,300;9..144,500&family=Shippori+Mincho+B1:wght@500;700&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <!-- アイコン定義 -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+    <symbol id="i-cam" viewBox="0 0 24 24"><path d="M3.5 7.5A2 2 0 0 1 5.5 5.5h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2z"/><path d="m15.5 10 5-3v10l-5-3"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3.5"/></symbol>
+    <symbol id="i-link" viewBox="0 0 24 24"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></symbol>
+    <symbol id="i-exit" viewBox="0 0 24 24"><path d="M14 4h4a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-4M10 16l-4-4 4-4M6 12h10"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
+  </svg>
+
+  <div class="glow" aria-hidden="true"></div>
+
   <header class="top">
     <a class="brand" href="#">
-      <span class="brand-mark" aria-hidden="true"></span>
-      <span class="brand-name">もくもく自習室</span>
+      <span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i></span>
+      <span class="brand-name">もくもく<small>自習室</small></span>
     </a>
     <div class="top-meta">
+      <span class="live-dot" aria-hidden="true"></span>
       <span id="onlineCount">接続中…</span>
     </div>
   </header>
@@ -24,40 +41,57 @@
   <!-- ロビー -->
   <main id="lobby" class="view">
     <section class="hero">
-      <h1>だれかがいるから、<br>集中できる。</h1>
-      <p>しゃべらず、黙々と。カメラはオフのままでも入れます。</p>
+      <div class="hero-copy">
+        <p class="kicker">Online Study Room</p>
+        <h1>だれかがいるから、<br><em>集中できる。</em></h1>
+        <p class="lead">しゃべらず、黙々と。カメラはオフのままでも入れます。</p>
+      </div>
+      <div class="hero-clock" aria-hidden="true">
+        <div class="clock-time" id="heroClock">--:--</div>
+        <div class="clock-date" id="heroDate"></div>
+      </div>
     </section>
 
-    <section class="profile card">
+    <section class="profile">
+      <div class="profile-tag">
+        <span class="kicker">Name Card</span>
+        <span class="profile-hint">ここに書いた内容が部屋のみんなに見えます</span>
+      </div>
       <label class="field">
         <span>なまえ</span>
-        <input id="myName" maxlength="24" placeholder="例：ねこ">
+        <input id="myName" maxlength="24" placeholder="ねこ" autocomplete="nickname">
       </label>
-      <label class="field">
+      <label class="field grow">
         <span>今日やること</span>
-        <input id="myGoal" maxlength="60" placeholder="例：英単語100個">
+        <input id="myGoal" maxlength="60" placeholder="英単語を100個">
       </label>
-      <div class="today">今日の勉強 <strong id="todayTotal">0分</strong></div>
+      <div class="today">
+        <span class="kicker">Today</span>
+        <strong id="todayTotal">0分</strong>
+      </div>
     </section>
 
     <section class="rooms-head">
-      <h2>部屋</h2>
-      <button id="openCreate" class="btn">部屋をつくる</button>
+      <div>
+        <p class="kicker">Rooms</p>
+        <h2>どの部屋で勉強する？</h2>
+      </div>
+      <button id="openCreate" class="btn primary"><svg class="ic"><use href="#i-plus"/></svg>部屋をつくる</button>
     </section>
 
-    <form id="createForm" class="card create" hidden>
+    <form id="createForm" class="create" hidden>
       <label class="field">
         <span>部屋の名前</span>
-        <input name="name" maxlength="40" required placeholder="例：朝活もくもく">
+        <input name="name" maxlength="40" required placeholder="朝活もくもく">
       </label>
       <label class="field">
         <span>ひとこと</span>
-        <input name="topic" maxlength="80" placeholder="例：資格勉強の人どうぞ">
+        <input name="topic" maxlength="80" placeholder="資格勉強の人どうぞ">
       </label>
-      <label class="field small">
+      <label class="field">
         <span>定員</span>
         <select name="max">
-          <option>2</option><option>4</option><option>6</option><option selected>8</option>
+          <option value="2">2人</option><option value="4">4人</option><option value="6">6人</option><option value="8" selected>8人</option>
         </select>
       </label>
       <div class="row-end">
@@ -73,14 +107,14 @@
   <!-- 自習室の中 -->
   <main id="room" class="view" hidden>
     <div class="room-bar">
-      <div>
+      <div class="room-title">
+        <p class="kicker">Now Studying <span id="roomCount" class="count"></span></p>
         <h2 id="roomName"></h2>
         <p id="roomTopic" class="muted"></p>
       </div>
       <div class="room-bar-right">
-        <span id="roomCount" class="pill"></span>
-        <button id="copyLink" class="btn ghost">リンクをコピー</button>
-        <button id="leave" class="btn">退室</button>
+        <button id="copyLink" class="btn ghost"><svg class="ic"><use href="#i-link"/></svg>リンクをコピー</button>
+        <button id="leave" class="btn"><svg class="ic"><use href="#i-exit"/></svg>退室</button>
       </div>
     </div>
 
@@ -88,57 +122,70 @@
       <div id="tiles" class="tiles"></div>
 
       <aside class="side">
-        <section class="card timer">
-          <div class="timer-mode" id="timerMode">ポモドーロ</div>
-          <div class="timer-clock" id="timerClock">25:00</div>
+        <section class="panel timer">
+          <div class="ring">
+            <svg viewBox="0 0 120 120" aria-hidden="true">
+              <circle class="ring-track" cx="60" cy="60" r="54"/>
+              <circle class="ring-bar" id="timerRing" cx="60" cy="60" r="54"/>
+            </svg>
+            <div class="ring-center">
+              <div class="timer-mode" id="timerMode">READY</div>
+              <div class="timer-clock" id="timerClock">25:00</div>
+            </div>
+          </div>
           <div class="timer-btns">
             <button id="timerStart" class="btn primary">はじめる</button>
             <button id="timerReset" class="btn ghost">リセット</button>
           </div>
-          <div class="muted small-text">集中25分・休憩5分。休憩中は部屋のみんなにも表示されます。</div>
+          <p class="note">集中25分・休憩5分。休憩中はみんなにも表示されます。</p>
         </section>
 
-        <section class="card stats">
-          <div><span class="muted">この部屋で</span> <strong id="sessionTotal">0分</strong></div>
-          <div><span class="muted">今日の合計</span> <strong id="todayTotal2">0分</strong></div>
+        <section class="panel stats">
+          <div><span class="kicker">This Room</span><strong id="sessionTotal">0分</strong></div>
+          <div><span class="kicker">Today</span><strong id="todayTotal2">0分</strong></div>
         </section>
 
-        <section class="card chat">
-          <div class="chat-title">ひとこと</div>
+        <section class="panel chat">
+          <p class="kicker">Messages</p>
           <ol id="chatLog" class="chat-log"></ol>
           <form id="chatForm" class="chat-form">
             <input id="chatInput" maxlength="120" placeholder="がんばろう、など" autocomplete="off">
-            <button class="btn">送る</button>
+            <button class="send" aria-label="送る"><svg class="ic"><use href="#i-send"/></svg></button>
           </form>
         </section>
       </aside>
     </div>
 
-    <div class="controls">
-      <button id="camBtn" class="ctl" aria-pressed="false"><span class="dot"></span>カメラ</button>
-      <button id="micBtn" class="ctl" aria-pressed="false"><span class="dot"></span>マイク</button>
-      <button id="devBtn" class="ctl">デバイス設定</button>
-      <button id="goalBtn" class="ctl">目標を変える</button>
+    <div class="dock">
+      <button id="camBtn" class="ctl" aria-pressed="false"><svg class="ic"><use href="#i-cam"/></svg><span>カメラ</span></button>
+      <button id="micBtn" class="ctl" aria-pressed="false"><svg class="ic"><use href="#i-mic"/></svg><span>マイク</span></button>
+      <span class="dock-sep" aria-hidden="true"></span>
+      <button id="devBtn" class="ctl"><svg class="ic"><use href="#i-sliders"/></svg><span>デバイス</span></button>
+      <button id="goalBtn" class="ctl"><svg class="ic"><use href="#i-target"/></svg><span>目標</span></button>
     </div>
   </main>
 
   <!-- 使うカメラ・マイク・スピーカーの選択 -->
   <dialog id="devDialog" class="dev-dialog">
     <form method="dialog">
+      <p class="kicker">Devices</p>
       <h3>使うデバイス</h3>
       <label class="field"><span>カメラ</span><select id="camSel"></select></label>
       <label class="field"><span>マイク</span><select id="micSel"></select></label>
       <div class="meter" aria-hidden="true"><span id="micLevel"></span></div>
-      <p id="meterNote" class="muted small-text">マイクをオンにすると、ここで音の大きさを確認できます。</p>
+      <p id="meterNote" class="note">マイクをオンにすると、ここで音の大きさを確認できます。</p>
       <label class="field" id="spkField"><span>スピーカー</span><select id="spkSel"></select></label>
-      <p id="labelNote" class="muted small-text" hidden>機器の名前が出ないときは、一度カメラかマイクをオンにすると表示されます。</p>
+      <p id="labelNote" class="note" hidden>機器の名前が出ないときは、一度カメラかマイクをオンにすると表示されます。</p>
       <div class="row-end"><button class="btn primary">閉じる</button></div>
     </form>
   </dialog>
 
   <div id="toast" class="toast" hidden></div>
 
-  <footer class="foot">v<span id="ver"></span> · 映像と音声はブラウザ同士で直接やりとりします（サーバーには送られません）</footer>
+  <footer class="foot">
+    <span>v<span id="ver"></span></span>
+    <span>映像と音声はブラウザ同士で直接やりとりします（サーバーには送られません）</span>
+  </footer>
 
   <script type="module" src="js/app.js"></script>
 </body>

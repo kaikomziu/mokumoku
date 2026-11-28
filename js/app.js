@@ -97,6 +97,8 @@ async function refreshLobby() {
 
 function renderRooms(rooms) {
   const list = $('roomList');
+  // 出てくるアニメーションは最初の表示だけ（定期更新のたびにチラつかないように）
+  const firstPaint = !list.querySelector('.room-card');
   list.replaceChildren();
   // 人がいる部屋を先に
   rooms.sort((a, b) => b.members.length - a.members.length || b.activeAt.localeCompare(a.activeAt));
@@ -104,17 +106,20 @@ function renderRooms(rooms) {
     list.append(el('p', 'empty', 'まだ部屋がありません。最初の部屋をつくってみましょう。'));
     return;
   }
-  for (const r of rooms) {
+  rooms.forEach((r, idx) => {
     const n = r.members.length;
     const full = n >= r.maxMembers;
-    const card = el('article', 'card room-card');
-    card.append(el('h3', null, r.name));
-    card.append(el('p', 'topic', r.topic || '　'));
+    const card = el('article', 'room-card' + (full ? ' full' : n ? ' live' : ''));
+    if (firstPaint) card.style.animationDelay = `${Math.min(idx, 8) * 40}ms`;
+    else card.style.animation = 'none';
+    const top = el('div', 'card-top');
+    top.append(el('span', 'no', `No.${String(idx + 1).padStart(2, '0')}`), el('span', 'state', full ? 'FULL' : n ? 'LIVE' : 'OPEN'));
+    card.append(top, el('h3', null, r.name), el('p', 'topic', r.topic || 'ひとことはありません'));
+    if (n) card.append(el('div', 'names', r.members.map((m) => m.name).join('・') + ' が勉強中'));
     const who = el('div', 'who');
     const seats = el('div', 'seats');
     for (let i = 0; i < r.maxMembers; i++) seats.append(el('span', 'seat' + (i < n ? ' on' : '')));
-    who.append(seats, el('span', null, `${n} / ${r.maxMembers}人`));
-    if (n) who.title = r.members.map((m) => m.name).join('、');
+    who.append(seats, el('span', null, `${n}/${r.maxMembers}`));
     const row = el('div', 'foot-row');
     const btn = el('button', 'btn' + (full ? '' : ' primary'), full ? '満員' : '入る');
     btn.disabled = full;
@@ -122,8 +127,18 @@ function renderRooms(rooms) {
     row.append(who, btn);
     card.append(row);
     list.append(card);
-  }
+  });
 }
+
+// ヒーローの時計
+function renderClock() {
+  const d = new Date();
+  $('heroClock').textContent = `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+  const wd = ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'][d.getDay()];
+  $('heroDate').textContent = `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')} ${wd}`;
+}
+renderClock();
+setInterval(renderClock, 5000);
 
 $('openCreate').onclick = () => { $('createForm').hidden = false; $('createForm').name.focus(); };
 $('cancelCreate').onclick = () => { $('createForm').hidden = true; };
@@ -562,7 +577,10 @@ let sessionSec = 0;
 
 function renderTimer() {
   $('timerClock').textContent = fmtClock(remain);
-  $('timerMode').textContent = !running && remain === FOCUS && phase === 'focus' ? 'ポモドーロ' : phase === 'rest' ? '休憩' : '集中';
+  const total = phase === 'rest' ? REST : FOCUS;
+  $('timerMode').textContent = !running && remain === FOCUS && phase === 'focus' ? 'READY' : phase === 'rest' ? 'BREAK' : 'FOCUS';
+  // 残り時間に合わせてリングを減らす
+  $('timerRing').style.strokeDashoffset = String(339.29 * (1 - remain / total));
   $('timerStart').textContent = running ? '一時停止' : remain === (phase === 'rest' ? REST : FOCUS) ? 'はじめる' : '再開';
   document.querySelector('.timer').classList.toggle('resting', phase === 'rest');
 }

@@ -16,4 +16,4 @@ export const ICE_SERVERS = [
   { urls: 'stun:stun.cloudflare.com:3478' },
 ];
 
-export const APP_VERSION = '0.2.0';
+export const APP_VERSION = '0.3.0';

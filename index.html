@@ -24,6 +24,7 @@
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-send" viewBox="0 0 24 24"><path d="M4 12 20 4l-6 16-3-7z"/></symbol>
     <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-speech" viewBox="0 0 24 24"><path d="M5 6h14v9h-7l-4 3v-3H5z"/></symbol>
     <symbol id="i-bell" viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2 2 0 0 0 4 0"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.5L12 6v12l-4.5-3.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"/></symbol>
@@ -208,6 +209,7 @@
       <button id="micBtn" class="ctl" aria-pressed="false"><svg class="ic"><use href="#i-mic"/></svg><span>マイク</span></button>
       <span class="dock-sep" aria-hidden="true"></span>
       <button id="devBtn" class="ctl"><svg class="ic"><use href="#i-sliders"/></svg><span>デバイス</span></button>
+      <button id="voiceBtn" class="ctl" aria-pressed="false" title="VOICEVOX で話す（喋れないときに使えます）"><svg class="ic"><use href="#i-speech"/></svg><span>声</span></button>
       <button id="ambBtn" class="ctl" aria-pressed="false" title="自分だけに環境音を流す（相手には聞こえません）"><svg class="ic"><use href="#i-volume"/></svg><span id="ambLabel">環境音</span></button>
       <button id="goalBtn" class="ctl"><svg class="ic"><use href="#i-target"/></svg><span>目標</span></button>
     </div>
@@ -225,6 +227,25 @@
       <label class="field" id="spkField"><span>スピーカー</span><select id="spkSel"></select></label>
       <p id="labelNote" class="note" hidden>機器の名前が出ないときは、一度カメラかマイクをオンにすると表示されます。</p>
       <div class="row-end"><button class="btn primary">閉じる</button></div>
+    </form>
+  </dialog>
+
+  <!-- 読み上げ（VOICEVOX） -->
+  <dialog id="voiceDialog" class="dev-dialog">
+    <form method="dialog">
+      <p class="kicker">Voice · VOICEVOX</p>
+      <h3>声で話す</h3>
+      <p class="note">あなたの PC で VOICEVOX を起動しておくと、チャットに送った文章を声にして部屋に届けられます。文章は、あなたの PC の VOICEVOX にだけ送られます。</p>
+      <label class="field"><span>VOICEVOX のアドレス</span><input id="voiceUrl" autocomplete="off" placeholder="http://127.0.0.1:50021"></label>
+      <div class="row-end small-row"><button type="button" id="voiceConnect" class="btn ghost">接続を確かめる</button></div>
+      <label class="field"><span>声</span><select id="voiceSpeakerSel"></select></label>
+      <p id="voiceMsg" class="note" hidden></p>
+      <label class="check"><input type="checkbox" id="voiceOnChk"> 声モードにする（チャットを声にして部屋に送る）</label>
+      <p class="note">声モード中はマイクは使えません。自分の画面にも声が聞こえます。</p>
+      <div class="row-end">
+        <button type="button" id="voiceTest" class="btn ghost">テスト再生</button>
+        <button class="btn primary">閉じる</button>
+      </div>
     </form>
   </dialog>
 

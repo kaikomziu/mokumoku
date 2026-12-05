@@ -1,7 +1,8 @@
 // 画面とアプリ全体の流れ
 import * as api from './backend.js';
 import { Mesh } from './rtc.js';
-import { HEARTBEAT_SEC, APP_VERSION, SKYWAY } from './config.js';
+import { HEARTBEAT_SEC, APP_VERSION, SKYWAY, VOICE } from './config.js';
+import { Voice } from './voice.js';
 
 const $ = (id) => document.getElementById(id);
 const store = {
@@ -514,6 +515,7 @@ async function leaveRoom(silent = false) {
   seenMsg.clear();
   unread = 0; renderUnread();
   timers.splice(0).forEach(clearInterval);
+  stopVoiceMode();
   stopCam(); stopMic();
   stopAmb(); ambIdx = 0; renderAmb();
   room = null;
@@ -663,6 +665,7 @@ function stopCam() {
   if (v) v.srcObject = null;
 }
 async function toggleMic() {
+  if (voiceOn) { toast('声モードの間はマイクを使えません'); return; }
   if (me.mic) { stopMic(); }
   else {
     try {
@@ -809,6 +812,93 @@ $('goalBtn').onclick = () => {
   broadcastState();
   heartbeat();
 };
+
+// ---------------- 声モード（VOICEVOX でチャットを話し、部屋の音声として届ける） ----------------
+let voice = null;   // Voice（声の生成と再生）
+let voiceOn = false; // 声モード中か
+const voiceUrl = () => store.get('voiceUrl', VOICE.defaultUrl);
+const voiceSpeaker = () => store.get('voiceSpeaker', VOICE.defaultSpeaker);
+
+function setVoiceMsg(text) {
+  $('voiceMsg').textContent = text;
+  $('voiceMsg').hidden = !text;
+}
+
+function getVoice() {
+  if (!voice) voice = new Voice(voiceUrl());
+  voice.base = voiceUrl().replace(/\/+$/, '');
+  voice.speakerId = voiceSpeaker();
+  return voice;
+}
+
+async function loadSpeakers() {
+  const sel = $('voiceSpeakerSel');
+  sel.replaceChildren();
+  try {
+    const list = await new Voice(voiceUrl()).styles();
+    for (const s of list) sel.add(new Option(s.label, String(s.id)));
+    sel.value = String(voiceSpeaker());
+    if (!sel.value && list.length) sel.value = String(list[0].id);
+    setVoiceMsg('VOICEVOX に接続できました');
+  } catch (e) {
+    console.warn('voicevox', e);
+    setVoiceMsg('VOICEVOX に接続できません。起動しているか、アドレスと CORS の設定を確かめてください（操作の方法は右のメモ）');
+  }
+}
+
+$('voiceBtn').onclick = () => {
+  $('voiceUrl').value = voiceUrl();
+  $('voiceOnChk').checked = voiceOn;
+  setVoiceMsg('');
+  $('voiceDialog').showModal();
+  loadSpeakers();
+};
+$('voiceConnect').onclick = () => {
+  store.set('voiceUrl', $('voiceUrl').value.trim() || VOICE.defaultUrl);
+  loadSpeakers();
+};
+$('voiceSpeakerSel').onchange = (e) => {
+  store.set('voiceSpeaker', Number(e.target.value));
+  if (voice) voice.speakerId = Number(e.target.value);
+};
+$('voiceTest').onclick = () => {
+  const v = getVoice();
+  v.ensure();
+  v.speak('こんにちは。テストです。').catch(() => {});
+  setVoiceMsg('テスト再生しています…');
+};
+$('voiceOnChk').onchange = (e) => (e.target.checked ? startVoiceMode() : stopVoiceMode());
+
+function startVoiceMode() {
+  if (!room) {
+    toast('部屋に入ってから使えます');
+    $('voiceOnChk').checked = false;
+    return;
+  }
+  // マイクはいったん止めて、声の音声に切り替える
+  if (me.mic) stopMic();
+  const v = getVoice();
+  v.ensure();
+  if (!v.track) { toast('声の出力を準備できませんでした'); $('voiceOnChk').checked = false; return; }
+  localAudio = v.track;
+  me.mic = true; // 相手からは「マイクがオン」に見える（声が届いている）
+  voiceOn = true;
+  $('voiceBtn').setAttribute('aria-pressed', 'true');
+  afterMediaChange();
+  toast('声モードです。チャットに送ると話します');
+}
+
+function stopVoiceMode() {
+  if (!voiceOn) return;
+  voiceOn = false;
+  localAudio = null;
+  me.mic = false;
+  voice?.close();
+  voice = null;
+  $('voiceBtn').setAttribute('aria-pressed', 'false');
+  $('voiceOnChk').checked = false;
+  afterMediaChange();
+}
 
 // ---------------- 環境音（自分だけに流す。ファイルは使わず、ブラウザで作る） ----------------
 const AMB_MODES = [['off', 'OFF'], ['rain', '雨'], ['cafe', 'カフェ'], ['fire', '焚き火']];
@@ -1066,6 +1156,8 @@ function renderUnread() {
 async function send(text, kind = 'chat') {
   if (!room || !text) return;
   text = filterText(text);
+  // 声モードのときは、チャットの文章を VOICEVOX で話す（進捗の報告は話さない）
+  if (voiceOn && kind === 'chat') voice?.speak(text);
   try {
     const m = await api.postMessage({ roomId: room.$id, peerId: myId, name: me.name, text, kind });
     renderMessage(m);

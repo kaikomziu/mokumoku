@@ -36,9 +36,18 @@ Function のコードを更新したときは `functions/skyway-token` を tar.g
 - **スマホ**：映像を横にスクロールできるように変更
 - **SkyWay の利用量の目安（v0.7.0）**：SFU に入った回数を `joins` テーブルに 1 件ずつ記録し、画面の下に「今月のSFU入室 N回（目安）」を出す。SkyWay の実際の使用量・請求量とは一致しない。SkyWay の画面で正確な量を確認すること
 
+## 声モード（VOICEVOX・v0.8.0）
+- 喋れない人が、チャットに送った文章を VOICEVOX で声にして、部屋の音声として届ける
+- 使うには、各自の PC で VOICEVOX エンジンを起動しておく（既定 `http://127.0.0.1:50021`）
+- エンジンは CORS の許可が必要。起動時に `--cors_policy_mode all` を付ける（またはこのサイトを `--allow_origin https://kaikomziu.github.io` で許可する）
+- 文章は自分の PC の VOICEVOX にだけ送られる。声モード中はマイクは使えない
+- 進捗の報告は読み上げない（チャットの文章だけ）。100 文字を超える分は読まない
+- 実際の声の出力・エンジンの起動オプションは、実機の VOICEVOX で確認すること（この環境では VOICEVOX を動かしていない。偽のエンジンで流れだけ確かめた）
+
 ## ファイル
 - `js/config.js` 接続先・定数・バージョン
 - `js/backend.js` Appwrite まわり
+- `js/voice.js` VOICEVOX（読み上げ・声の出力）
 - `js/sfu.js` SkyWay SFU
 - `js/rtc.js` WebRTC メッシュ（予備）
 - `functions/skyway-token/` SkyWay トークン発行（Appwrite Function, node-22）

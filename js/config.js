@@ -24,4 +24,10 @@ export const SKYWAY = {
   roomPrefix: 'mokumoku-',
 };
 
-export const APP_VERSION = '0.7.0';
+// VOICEVOX（読み上げ）。エンジンは各自の PC で起動する。既定のポートは 50021
+export const VOICE = {
+  defaultUrl: 'http://127.0.0.1:50021',
+  defaultSpeaker: 1,
+};
+
+export const APP_VERSION = '0.8.0';

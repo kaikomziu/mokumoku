@@ -813,6 +813,35 @@ $('goalBtn').onclick = () => {
   heartbeat();
 };
 
+// ---------------- 読み上げ（届いたチャットを、この画面で読む。ブラウザ標準の声・追加ソフト不要） ----------------
+let ttsEnabled = store.get('tts', false);
+function applyTts() { $('ttsBtn').setAttribute('aria-pressed', String(ttsEnabled)); }
+applyTts();
+$('ttsBtn').onclick = () => {
+  if (!('speechSynthesis' in window)) { toast('このブラウザは読み上げに対応していません'); return; }
+  ttsEnabled = !ttsEnabled;
+  store.set('tts', ttsEnabled);
+  applyTts();
+  if (ttsEnabled) speakText('読み上げをオンにしました');
+  else speechSynthesis.cancel();
+};
+
+// 日本語の声を選ぶ（Windows に入っているもの）。なければブラウザの既定の声
+function pickJaVoice() {
+  const list = speechSynthesis.getVoices();
+  return list.find((v) => v.lang && v.lang.startsWith('ja')) || null;
+}
+
+function speakText(text) {
+  if (!ttsEnabled || !('speechSynthesis' in window) || !text) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = 'ja-JP';
+  u.rate = 1.05;
+  const v = pickJaVoice();
+  if (v) u.voice = v;
+  speechSynthesis.speak(u);
+}
+
 // ---------------- 声モード（VOICEVOX でチャットを話し、部屋の音声として届ける） ----------------
 let voice = null;   // Voice（声の生成と再生）
 let voiceOn = false; // 声モード中か
@@ -1135,6 +1164,8 @@ function renderMessage(m, fromHistory = false) {
   }
   li.append(meta, bubble);
   appendLog(li);
+  // 届いたチャットを、この画面で読み上げる（読み上げをオンにしている人だけ）
+  if (!fromHistory && !mine && m.kind === 'chat' && !muted) speakText(`${m.name}さん。${m.text.slice(0, 100)}`);
   if (!fromHistory && !mine) {
     notifyNew('msg');
     if ($('paneChat').hidden) { unread++; renderUnread(); }
